@@ -37,6 +37,21 @@ def extract_username(value):
     return getattr(value, "username", None)
 
 
+def seconds_until_next_target(now):
+    """چند ثانیه تا نزدیک‌ترین زمان هدف مونده"""
+    current_seconds = now.hour * 3600 + now.minute * 60 + now.second
+
+    candidates = []
+    for h, m in TARGET_TIMES:
+        target_seconds = h * 3600 + m * 60
+        diff = target_seconds - current_seconds
+        if diff <= 0:
+            diff += 24 * 3600  # برای روز بعد
+        candidates.append(diff)
+
+    return min(candidates)
+
+
 async def send_message(client):
     try:
         await client.send_message(GROUP_ID, MESSAGE)
@@ -59,11 +74,25 @@ async def scheduler(client):
             sent_today.clear()
             last_day = day_key
 
-        if current in TARGET_TIMES and current not in sent_today:
+        # اگر دقیقاً روی ساعت هدف هستیم و هنوز نفرستادیم
+        if current in TARGET_TIMES and current not in sent_today and now.second < 20:
             await send_message(client)
             sent_today.add(current)
 
-        await asyncio.sleep(30)
+        # محاسبه فاصله تا هدف بعدی
+        wait = seconds_until_next_target(now)
+
+        if wait > 60:
+            # هنوز خیلی مونده → هر ۳۰ ثانیه چک کن
+            sleep_time = 30
+        elif wait > 10:
+            # نزدیک شدیم → هر ۵ ثانیه
+            sleep_time = 5
+        else:
+            # خیلی نزدیکیم → هر ۱ ثانیه
+            sleep_time = 1
+
+        await asyncio.sleep(sleep_time)
 
 
 def parse_session(value):
