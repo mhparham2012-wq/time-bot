@@ -9,7 +9,6 @@ SPLUS_SESSION = os.environ.get("SPLUS_SESSION", "").strip()
 GROUP_ID = -1000026110166
 MESSAGE = "تایم"
 
-# ساعت‌هایی که باید پیام بفرسته
 TARGET_TIMES = [
     (0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 5),
     (6, 6), (7, 7), (8, 8), (9, 9), (10, 10), (11, 11),
@@ -19,8 +18,23 @@ TARGET_TIMES = [
 
 
 def get_tehran_now():
-    """زمان فعلی به وقت تهران"""
     return datetime.datetime.utcnow() + datetime.timedelta(hours=3, minutes=30)
+
+
+def extract_id(value):
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value.get("id")
+    return getattr(value, "id", None)
+
+
+def extract_username(value):
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value.get("username")
+    return getattr(value, "username", None)
 
 
 async def send_message(client):
@@ -34,22 +48,21 @@ async def send_message(client):
 
 async def scheduler(client):
     sent_today = set()
+    last_day = None
 
     while True:
         now = get_tehran_now()
         current = (now.hour, now.minute)
         day_key = now.strftime("%Y-%m-%d")
 
-        # اگر روز عوض شد، لیست ارسال‌شده‌ها پاک بشه
-        if not hasattr(scheduler, "last_day") or scheduler.last_day != day_key:
+        if last_day != day_key:
             sent_today.clear()
-            scheduler.last_day = day_key
+            last_day = day_key
 
         if current in TARGET_TIMES and current not in sent_today:
             await send_message(client)
             sent_today.add(current)
 
-        # هر ۳۰ ثانیه چک کن
         await asyncio.sleep(30)
 
 
@@ -78,7 +91,9 @@ async def main():
         raise SystemExit("سشن نامعتبره. دوباره لاگین کن.")
 
     me = await client.get_me()
-    print(f"لاگین شد: {getattr(me, 'username', None) or me.id}")
+    username = extract_username(me)
+    user_id = extract_id(me)
+    print(f"لاگین شد: {username or user_id}")
     print("ربات زمان‌بندی در حال اجراست...")
     print("ساعت‌های هدف:", TARGET_TIMES)
 
