@@ -10,25 +10,14 @@ GROUP_ID = -1000026110166
 MESSAGE = "تایم"
 
 TARGET_TIMES = [
-    # ساعت‌های اصلی XX:XX
     (0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 5),
     (6, 6), (7, 7), (8, 8), (9, 9), (10, 10), (11, 11),
     (12, 12), (13, 13), (14, 14), (15, 15), (16, 16), (17, 17),
     (18, 18), (19, 19), (20, 20), (21, 21), (22, 22), (23, 23),
-
-    # ساعت‌های اضافه
-    (0, 7),
-    (0, 56),
-    (1, 10),
-    (1, 34),
-    (2, 22),
-    (2, 47),
-    (3, 9),
-    (3, 33),
-    (4, 56),
-    (5, 17),
-    (12, 34),
+    (0, 7), (0, 56), (1, 10), (1, 34), (2, 22), (2, 47),
+    (3, 9), (3, 33), (4, 56), (5, 17), (12, 34),
 ]
+
 
 def get_tehran_now():
     return datetime.datetime.utcnow() + datetime.timedelta(hours=3, minutes=30)
@@ -51,17 +40,14 @@ def extract_username(value):
 
 
 def seconds_until_next_target(now):
-    """چند ثانیه تا نزدیک‌ترین زمان هدف مونده"""
     current_seconds = now.hour * 3600 + now.minute * 60 + now.second
-
     candidates = []
     for h, m in TARGET_TIMES:
         target_seconds = h * 3600 + m * 60
         diff = target_seconds - current_seconds
         if diff <= 0:
-            diff += 24 * 3600  # برای روز بعد
+            diff += 24 * 3600
         candidates.append(diff)
-
     return min(candidates)
 
 
@@ -72,6 +58,18 @@ async def send_message(client):
         print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] پیام ارسال شد: {MESSAGE}")
     except Exception as e:
         print(f"خطا در ارسال پیام: {e}")
+        raise
+
+
+async def ensure_connected(client):
+    try:
+        if not client.is_connected():
+            print("اتصال قطع بود، در حال وصل مجدد...")
+            await client.connect()
+        return True
+    except Exception as e:
+        print(f"خطا در وصل مجدد: {e}")
+        return False
 
 
 async def scheduler(client):
@@ -79,33 +77,39 @@ async def scheduler(client):
     last_day = None
 
     while True:
-        now = get_tehran_now()
-        current = (now.hour, now.minute)
-        day_key = now.strftime("%Y-%m-%d")
+        try:
+            # مطمئن شو اتصال برقراره
+            if not await ensure_connected(client):
+                await asyncio.sleep(10)
+                continue
 
-        if last_day != day_key:
-            sent_today.clear()
-            last_day = day_key
+            now = get_tehran_now()
+            current = (now.hour, now.minute)
+            day_key = now.strftime("%Y-%m-%d")
 
-        # اگر دقیقاً روی ساعت هدف هستیم و هنوز نفرستادیم
-        if current in TARGET_TIMES and current not in sent_today and now.second < 20:
-            await send_message(client)
-            sent_today.add(current)
+            if last_day != day_key:
+                sent_today.clear()
+                last_day = day_key
+                print(f"روز جدید شروع شد: {day_key}")
 
-        # محاسبه فاصله تا هدف بعدی
-        wait = seconds_until_next_target(now)
+            if current in TARGET_TIMES and current not in sent_today and now.second < 25:
+                await send_message(client)
+                sent_today.add(current)
 
-        if wait > 60:
-            # هنوز خیلی مونده → هر ۳۰ ثانیه چک کن
-            sleep_time = 30
-        elif wait > 10:
-            # نزدیک شدیم → هر ۵ ثانیه
-            sleep_time = 5
-        else:
-            # خیلی نزدیکیم → هر ۱ ثانیه
-            sleep_time = 1
+            wait = seconds_until_next_target(now)
 
-        await asyncio.sleep(sleep_time)
+            if wait > 90:
+                sleep_time = 45
+            elif wait > 20:
+                sleep_time = 5
+            else:
+                sleep_time = 1
+
+            await asyncio.sleep(sleep_time)
+
+        except Exception as e:
+            print(f"خطا در حلقه اصلی: {e}")
+            await asyncio.sleep(15)
 
 
 def parse_session(value):
