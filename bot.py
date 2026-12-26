@@ -4,7 +4,7 @@ import os
 from spluslib import SplusClient
 from spluslib._base.sessions import StringSession
 
-# ====================== تنظیمات ======================
+# ===================== تنظیمات ======================
 SPLUS_SESSION = os.environ.get("SPLUS_SESSION", "").strip()
 GROUP_ID = -1000026110166
 MESSAGE = "تایم"
